@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: dr-app
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: dr-app
+
+  template:
+    metadata:
+      labels:
+        app: dr-app
+
+    spec:
+      containers:
+      - name: dr-app
+        image: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/dr-app:latest
+
+        ports:
+        - containerPort: 5000

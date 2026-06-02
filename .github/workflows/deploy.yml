@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
     # ------------------------------------
     # STEP 1: Checkout code
     # ------------------------------------
@@ -33,20 +32,26 @@ jobs:
         aws-region: ${{ env.AWS_REGION }}
 
     # ------------------------------------
-    # STEP 3: Login to Amazon ECR
+    # STEP 3: Verify AWS identity (IMPORTANT DEBUG STEP)
+    # ------------------------------------
+    - name: Verify AWS Identity
+      run: aws sts get-caller-identity
+
+    # ------------------------------------
+    # STEP 4: Login to Amazon ECR
     # ------------------------------------
     - name: Login to Amazon ECR
       uses: aws-actions/amazon-ecr-login@v2
 
     # ------------------------------------
-    # STEP 4: Build Docker Image
+    # STEP 5: Build Docker Image
     # ------------------------------------
     - name: Build Docker Image
       run: |
         docker build -t $ECR_REPOSITORY ./app
 
     # ------------------------------------
-    # STEP 5: Tag Docker Image (FIXED)
+    # STEP 6: Tag Docker Image
     # ------------------------------------
     - name: Tag Docker Image
       run: |
@@ -54,34 +59,53 @@ jobs:
         ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${AWS_REGION}.amazonaws.com/$ECR_REPOSITORY:${{ github.sha }}
 
     # ------------------------------------
-    # STEP 6: Push Image to ECR (FIXED)
+    # STEP 7: Push Docker Image to ECR
     # ------------------------------------
-    - name: Push Image to ECR
+    - name: Push Docker Image
       run: |
         docker push \
         ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${AWS_REGION}.amazonaws.com/$ECR_REPOSITORY:${{ github.sha }}
 
     # ------------------------------------
-    # STEP 7: Update kubeconfig
+    # STEP 8: Install kubectl (ENSURES CONSISTENCY)
+    # ------------------------------------
+    - name: Install kubectl
+      run: |
+        curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+        chmod +x kubectl
+        sudo mv kubectl /usr/local/bin/
+
+    # ------------------------------------
+    # STEP 9: Update kubeconfig for EKS
     # ------------------------------------
     - name: Update kubeconfig
       run: |
         aws eks update-kubeconfig \
           --region $AWS_REGION \
-          --name $EKS_CLUSTER_NAME
+          --name $EKS_CLUSTER_NAME \
+          --alias eks
 
     # ------------------------------------
-    # STEP 8: Deploy to Kubernetes
+    # STEP 10: Validate cluster access (CRITICAL)
     # ------------------------------------
-    - name: Deploy to EKS
+    - name: Validate Kubernetes Access
+      run: |
+        kubectl config current-context
+        kubectl cluster-info
+        kubectl get nodes
+
+    # ------------------------------------
+    # STEP 11: Deploy to EKS
+    # ------------------------------------
+    - name: Deploy to Kubernetes
       run: |
         kubectl apply -f k8s/deployment-prod.yaml
         kubectl apply -f k8s/service.yaml
 
     # ------------------------------------
-    # STEP 9: Verify Deployment
+    # STEP 12: Verify Deployment
     # ------------------------------------
-    - name: Verify Pods
+    - name: Verify Deployment
       run: |
         kubectl get pods
         kubectl get svc
